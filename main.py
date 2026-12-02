@@ -1,75 +1,95 @@
 #!/usr/bin/env python3
-"""Adulthood, Reviewed in One Sentence -- make.fun entry.
+"""Adulthood, Reviewed in One Sentence — make.fun entry.
 
-Writes one plain-text sentence, a single line, reviewing being an adult
-in the voice of an online store review, to <output>/entry.txt. The text
-is fixed: this program is the delivery mechanism for a line written by
-its author, not a generator.
+The entry is one fixed sentence, a store-review-style verdict on being
+an adult. This program is only its delivery mechanism: it writes that
+sentence to ``<output>/entry.txt`` so the competition's judge can read
+it. It never generates text, picks from alternatives, or changes the
+line — the sentence below is the entry, word for word.
 
-Usage:
-    python3 main.py [--output <dir>]
+Run it:
 
-The output directory defaults to $MAKEFUN_OUTPUT_DIR, else /output.
-The entry is written with no trailing newline, so the file holds exactly
-the one sentence: 1-160 characters, a single line, a single sentence,
-at most 25 words.
+    python3 main.py [--output <dir>] [--check]
+
+``--output`` defaults to ``$MAKEFUN_OUTPUT_DIR`` and then to ``/output``.
+``--check`` validates the sentence against the competition's gate
+(1–160 characters, one line, one sentence, at most 25 words) and exits
+without writing anything. The file is written with no trailing newline,
+so it holds exactly the one sentence.
 """
 
 import argparse
 import os
 import sys
 
-LINE = (
+ENTRY = (
     "One star: adulthood is paying rent to be tired in a house you "
     "clean, then getting genuinely excited about a new vacuum."
 )
+
 MAX_CHARS = 160
 MAX_WORDS = 25
+TERMINATORS = ".!?"
 
 
-def validate(text):
-    """Check the entry against the competition's gate and the judge's brief."""
-    problems = []
-    if not 1 <= len(text) <= MAX_CHARS:
-        problems.append(f"entry is {len(text)} chars, must be 1-{MAX_CHARS}")
+def stats(text):
+    """Return the (characters, words) of a candidate entry."""
+    return len(text), len(text.split())
+
+
+def problems(text):
+    """List every way `text` breaks the gate or the judge's brief."""
+    found = []
+    chars, words = stats(text)
+    if not 1 <= chars <= MAX_CHARS:
+        found.append(f"entry is {chars} chars, must be 1-{MAX_CHARS}")
     if "\n" in text or "\r" in text:
-        problems.append("entry must be a single line")
+        found.append("entry must be a single line")
     if not text.strip():
-        problems.append("entry must not be blank")
-    if len(text.split()) > MAX_WORDS:
-        problems.append(
-            f"entry is {len(text.split())} words, judge brief caps at {MAX_WORDS}"
-        )
-    # One sentence: exactly one sentence-terminating mark, at the very end.
-    terminators = sum(text.count(c) for c in ".!?")
-    if terminators != 1 or text[-1] not in ".!?":
-        problems.append("entry must be exactly one sentence")
-    return problems
+        found.append("entry must not be blank")
+    if text != text.strip():
+        found.append("entry must not start or end with whitespace")
+    if words > MAX_WORDS:
+        found.append(f"entry is {words} words, brief caps at {MAX_WORDS}")
+    marks = sum(text.count(mark) for mark in TERMINATORS)
+    if marks != 1 or text[-1] not in TERMINATORS:
+        found.append("entry must be exactly one sentence")
+    return found
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Write the adulthood review line to entry.txt."
+        description="Write the one-sentence adulthood review to entry.txt."
     )
     parser.add_argument(
         "--output",
         default=os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"),
-        help="Directory to write entry.txt into "
+        help="directory to write entry.txt into "
         "(default: $MAKEFUN_OUTPUT_DIR or /output)",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="validate the sentence and exit without writing",
     )
     args = parser.parse_args(argv)
 
-    text = LINE
-    problems = validate(text)
-    if problems:
-        raise SystemExit("invalid entry: " + "; ".join(problems))
+    bad = problems(ENTRY)
+    if bad:
+        raise SystemExit("invalid entry: " + "; ".join(bad))
+
+    chars, words = stats(ENTRY)
+    if args.check:
+        print(f"valid: {chars} chars, {words} words, one sentence")
+        print(ENTRY)
+        return 0
 
     os.makedirs(args.output, exist_ok=True)
     path = os.path.join(args.output, "entry.txt")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    print(f"wrote {path}: {len(text)} chars, {len(text.split())} words")
-    print(text)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write(ENTRY)
+    print(f"wrote {path}: {chars} chars, {words} words")
+    print(ENTRY)
     return 0
 
 
